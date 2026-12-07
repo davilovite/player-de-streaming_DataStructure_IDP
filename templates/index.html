@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Player de Streaming</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Lexend', sans-serif;
+            background: #050507;
+            color: #fff;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Malha de linhas onduladas nos cantos superior direito e inferior esquerdo */
+        .bg-ondas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.78;
+        }
+
+        h1, .player-bar, .grid {
+            position: relative;
+            z-index: 1;
+        }
+
+        h1 {
+            font-family: 'Impact', 'Arial Black', sans-serif;
+            font-weight: normal;
+            letter-spacing: 1px;
+            font-size: 36px;
+            text-align: center;
+            color: #2962ff;
+            margin-bottom: 25px;
+            text-shadow: 0 0 20px rgba(0, 55, 255, 0.35);
+        }
+
+        .player-bar {
+            background: rgba(18, 19, 24, 0.84);
+            backdrop-filter: blur(6px);
+            border: 1px solid #262936;
+            border-radius: 12px;
+            padding: 20px;
+            max-width: 900px;
+            margin: 0 auto 25px auto;
+            text-align: center;
+        }
+
+        .tocando-titulo { font-size: 22px; font-weight: 700; }
+        .tocando-artista { color: #b3b3b3; margin: 5px 0 15px 0; font-size: 14px; }
+        .progresso-container { display: flex; align-items: center; gap: 12px; margin: 15px 0; font-size: 14px; }
+        .barra-wrapper {
+            position: relative;
+            flex: 1;
+            height: 20px;
+            display: flex;
+            align-items: center;
+        }
+
+        /* Trilho escuro de fundo (nunca brilha) */
+        .trilho-fundo {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 6px;
+            border-radius: 999px;
+            background: #2a2e3d;
+            pointer-events: none;
+        }
+
+        /* Camada azul preenchida (brilha apenas quando o cursor passa sobre ela) */
+        .trilho-azul {
+            position: absolute;
+            left: 0;
+            width: 0%;
+            height: 6px;
+            border-radius: 999px;
+            background: linear-gradient(to right, #003cff, #2962ff);
+            pointer-events: none;
+            transition: box-shadow 0.2s ease;
+        }
+
+        .trilho-azul.brilho-ativo {
+            box-shadow: 0 0 6px rgba(255, 255, 255, 0.32), 0 0 12px rgba(0, 60, 255, 0.55);
+        }
+
+        /* Input transparente por cima apenas para interação e a bola azul sem borda branca */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            height: 20px;
+            background: transparent;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            background: transparent;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #2962ff;
+            border: none;
+            margin-top: -4px;
+            transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+        }
+
+        input[type="range"].brilho-ativo::-webkit-slider-thumb {
+            background: #003cff;
+            box-shadow: 0 0 7px rgba(255, 255, 255, 0.4), 0 0 14px rgba(0, 60, 255, 0.65);
+            transform: scale(1.12);
+        }
+
+        .tooltip-tempo {
+            position: absolute;
+            bottom: 24px;
+            transform: translateX(-50%);
+            background: #1f222e;
+            color: #fff;
+            border: 1px solid #353b50;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            pointer-events: none;
+            display: none;
+            white-space: nowrap;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+            z-index: 3;
+        }
+
+        .controles {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .controles-esquerda { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+        .controles-centro { display: flex; justify-content: center; align-items: center; gap: 12px; }
+        .controles-direita { display: flex; justify-content: flex-start; align-items: center; gap: 10px; }
+
+        button {
+            font-family: 'Lexend', sans-serif;
+            position: relative;
+            background: #232631;
+            color: #fff;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
+        }
+        button:hover { background: #323748; }
+        button.icone-btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+        button.icone-btn svg { width: 20px; height: 20px; display: block; }
+        button.principal { width: 48px; height: 48px; background: #003cff; color: #fff; box-shadow: 0 0 14px rgba(0, 60, 255, 0.45); }
+        button.principal:hover { background: #2962ff; }
+        button.ativo { background: #003cff; color: #fff; box-shadow: 0 0 12px rgba(0, 60, 255, 0.45); }
+        button.ativo:hover { background: #2962ff; }
+
+        button.btn-fila {
+            background: #14161d;
+            border: 1px solid #2e3344;
+            padding: 8px 15px;
+            white-space: nowrap;
+        }
+        button.btn-fila:hover {
+            background: #003cff;
+            border-color: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 0 14px rgba(255, 255, 255, 0.75), 0 0 24px rgba(0, 60, 255, 0.8);
+            transform: scale(1.03);
+        }
+
+        button[data-tooltip]::after {
+            content: attr(data-tooltip);
+            font-family: 'Lexend', sans-serif;
+            position: absolute;
+            bottom: 120%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1f222e;
+            color: #fff;
+            border: 1px solid #353b50;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.15s ease;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+            z-index: 10;
+        }
+        button[data-tooltip]:hover::after { opacity: 1; }
+
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .coluna {
+            background: rgba(18, 19, 24, 0.84);
+            backdrop-filter: blur(6px);
+            border-radius: 12px;
+            padding: 18px;
+            border: 1px solid #262936;
+        }
+        .coluna h2 {
+            font-family: 'Impact', 'Arial Black', sans-serif;
+            font-weight: normal;
+            font-size: 21px;
+            text-align: center;
+            border-bottom: 1px solid #262936;
+            padding-bottom: 12px;
+            margin-top: 0;
+            margin-bottom: 14px;
+            color: #2962ff;
+            letter-spacing: 0.8px;
+        }
+        .item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 10px;
+            border-radius: 6px;
+            background: rgba(28, 30, 38, 0.88);
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        .item small { color: #b3b3b3; display: block; font-size: 12px; margin-top: 2px; }
+        .vazio { color: #777; font-style: italic; text-align: center; padding: 20px 0; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <!-- Fundo com malha de linhas azuis/prateadas fluindo continuamente -->
+    <svg class="bg-ondas" viewBox="0 0 1440 900" preserveAspectRatio="none">
+        <defs>
+            <linearGradient id="gradMalhaDir" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#c8dcff" stop-opacity="0.85"/>
+                <stop offset="55%" stop-color="#2563eb" stop-opacity="0.78"/>
+                <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.4"/>
+            </linearGradient>
+            <linearGradient id="gradMalhaEsq" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1d4ed8" stop-opacity="0.4"/>
+                <stop offset="50%" stop-color="#3b82f6" stop-opacity="0.8"/>
+                <stop offset="100%" stop-color="#dbeafe" stop-opacity="0.85"/>
+            </linearGradient>
+        </defs>
+
+        <g id="malha-superior-direita" fill="none" stroke="url(#gradMalhaDir)" stroke-width="1.15"></g>
+        <g id="malha-inferior-esquerda" fill="none" stroke="url(#gradMalhaEsq)" stroke-width="1.15"></g>
+    </svg>
+
+    <h1>Player de Streaming</h1>
+
+    <div class="player-bar">
+        <div class="tocando-titulo" id="titulo-atual">Nenhuma música em reprodução</div>
+        <div class="tocando-artista" id="artista-atual">Selecione uma faixa na Biblioteca ou clique em Formar playlist</div>
+
+        <div class="progresso-container">
+            <span id="tempo-atual">00:00</span>
+            <div class="barra-wrapper">
+                <div class="trilho-fundo"></div>
+                <div class="trilho-azul" id="barra-progresso-azul"></div>
+                <div class="tooltip-tempo" id="tooltip-tempo">00:00</div>
+                <input type="range" id="barra-tempo" min="0" max="100" value="0"
+                       oninput="atualizarPreenchimentoBarra(this.value, this.max)"
+                       onmousemove="aoMoverMouseBarra(event)"
+                       onmouseleave="aoSairMouseBarra()"
+                       onmousedown="arrastando = true; ativarBrilhoBarra(true)"
+                       onmouseup="arrastando = false"
+                       onchange="pularTempo(this.value)">
+            </div>
+            <span id="tempo-total">00:00</span>
+        </div>
+
+        <div class="controles">
+            <div class="controles-esquerda">
+                <!-- Formar playlist -->
+                <button class="icone-btn" data-tooltip="Formar playlist" aria-label="Formar playlist" onclick="acao('/api/playlist')">
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="2" y="6" width="12" height="2.2"/>
+                        <rect x="2" y="11" width="12" height="2.2"/>
+                        <rect x="2" y="16" width="8" height="2.2"/>
+                        <path d="M16.5 11v4.5H12v2.2h4.5V22h2.2v-4.3H23v-2.2h-4.3V11h-2.2z"/>
+                    </svg>
+                </button>
+
+                <!-- Voltar 15 segundos (entre Formar playlist e Voltar, círculo anti-horário invertido) -->
+                <button class="icone-btn" data-tooltip="Voltar 15 segundos" aria-label="Voltar 15 segundos" onclick="voltar15Segundos()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 4a8 8 0 1 1-7.4 5"/>
+                        <polyline points="12 2 9.5 4.2 12 6.5"/>
+                        <text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.5" font-weight="bold">15</text>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="controles-centro">
+                <!-- Voltar -->
+                <button class="icone-btn" data-tooltip="Voltar" aria-label="Voltar" onclick="acao('/api/voltar')">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="3" height="16" rx="1.5"/><path d="M19.5 5.6v12.8c0 1.2-1.3 1.9-2.3 1.3L7.5 13.3c-.9-.6-.9-2 0-2.6l9.7-6.4c1-.6 2.3.1 2.3 1.3z"/></svg>
+                </button>
+
+                <!-- Play / Pausar -->
+                <button class="icone-btn principal" id="btn-pause" data-tooltip="Play" aria-label="Play" onclick="acao('/api/pausar')">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 4.8v14.4c0 1.2 1.3 1.9 2.3 1.3l11.2-7.2c.9-.6.9-2 0-2.6L8.8 3.5c-1-.6-2.3.1-2.3 1.3z"/></svg>
+                </button>
+
+                <!-- Avançar -->
+                <button class="icone-btn" data-tooltip="Avançar" aria-label="Avançar" onclick="acao('/api/proxima')">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4.5 5.6v12.8c0 1.2 1.3 1.9 2.3 1.3l9.7-6.4c.9-.6.9-2 0-2.6L6.8 4.3c-1-.6-2.3.1-2.3 1.3z"/><rect x="17" y="4" width="3" height="16" rx="1.5"/></svg>
+                </button>
+            </div>
+
+            <div class="controles-direita">
+                <!-- Avançar 15 segundos -->
+                <button class="icone-btn" data-tooltip="Avançar 15 segundos" aria-label="Avançar 15 segundos" onclick="avancar15Segundos()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a8 8 0 1 0 7.4 5"/><polyline points="12 2 14.5 4.2 12 6.5"/><text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.5" font-weight="bold">15</text></svg>
+                </button>
+
+                <!-- Repetir -->
+                <button class="icone-btn" id="btn-loop" data-tooltip="Repetir" aria-label="Repetir" onclick="acao('/api/loop')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14.9-4"/><polyline points="19 4 19 8.5 14.5 8.5"/><path d="M20 12a8 8 0 0 1-14.9 4"/><polyline points="5 20 5 15.5 9.5 15.5"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="coluna">
+            <h2>Biblioteca</h2>
+            <div id="lista-biblioteca"></div>
+        </div>
+        <div class="coluna">
+            <h2>Fila de Reprodução</h2>
+            <div id="lista-fila"></div>
+        </div>
+        <div class="coluna">
+            <h2>Histórico de Músicas</h2>
+            <div id="lista-historico"></div>
+        </div>
+    </div>
+
+    <script>
+        (function iniciarFluxoContinuoMalhas() {
+            const ns = "http://www.w3.org/2000/svg";
+            const grupoDir = document.getElementById("malha-superior-direita");
+            const grupoEsq = document.getElementById("malha-inferior-esquerda");
+
+            const TOTAL_DIR = 28;
+            const linhasDir = [];
+            for (let i = 0; i < TOTAL_DIR; i++) {
+                const path = document.createElementNS(ns, "path");
+                grupoDir.appendChild(path);
+                linhasDir.push({ path, i });
+            }
+
+            const TOTAL_ESQ = 22;
+            const linhasEsq = [];
+            for (let i = 0; i < TOTAL_ESQ; i++) {
+                const path = document.createElementNS(ns, "path");
+                grupoEsq.appendChild(path);
+                linhasEsq.push({ path, i });
+            }
+
+            function animar(tempoMs) {
+                const avancoDir = tempoMs * 0.000018;
+                const ondaDir = tempoMs * 0.00012;
+
+                for (const { path, i } of linhasDir) {
+                    const t = ((i / TOTAL_DIR) + avancoDir) % 1;
+                    const idx = t * (TOTAL_DIR - 1);
+
+                    const x0 = 860 + idx * 21;
+                    const y0 = -30;
+
+                    const c1x = 890 + idx * 18 + Math.sin(t * 4.0 + ondaDir) * 55;
+                    const c1y = 280 + idx * 4 + Math.cos(t * 3.1 + ondaDir * 0.85) * 35;
+
+                    const c2x = 1090 + idx * 13 - Math.cos(t * 4.5 + ondaDir * 1.1) * 62;
+                    const c2y = 610 - idx * 3 + Math.sin(t * 3.6 + ondaDir * 0.9) * 40;
+
+                    const xEnd = 980 + idx * 18 + Math.sin(t * 3.2 + ondaDir * 0.7) * 32;
+                    const yEnd = 930;
+
+                    const opacidade = Math.pow(Math.sin(t * Math.PI), 1.35) * 0.92;
+
+                    path.setAttribute("d", `M ${x0.toFixed(1)},${y0} C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${xEnd.toFixed(1)},${yEnd}`);
+                    path.setAttribute("stroke-opacity", opacidade.toFixed(3));
+                }
+
+                const avancoEsq = tempoMs * 0.000045;
+                const ondaEsq = tempoMs * 0.00025;
+
+                for (const { path, i } of linhasEsq) {
+                    const t = ((i / TOTAL_ESQ) + avancoEsq * 0.9) % 1;
+                    const idx = t * (TOTAL_ESQ - 1);
+
+                    const x0 = -30;
+                    const y0 = 160 + idx * 24;
+
+                    const c1x = 110 + idx * 9 + Math.sin(t * 3.8 + ondaEsq * 0.95) * 32;
+                    const c1y = 540 + idx * 8 - Math.cos(t * 3.2 + ondaEsq * 0.8) * 38;
+
+                    const c2x = 290 - idx * 5 + Math.cos(t * 4.4 + ondaEsq * 1.05) * 42;
+                    const c2y = 480 + idx * 16 + Math.sin(t * 3.5 + ondaEsq * 0.9) * 42;
+
+                    const xEnd = 135 + idx * 14;
+                    const yEnd = 930;
+
+                    const opacidade = Math.pow(Math.sin(t * Math.PI), 1.35) * 0.92;
+
+                    path.setAttribute("d", `M ${x0},${y0.toFixed(1)} C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${xEnd.toFixed(1)},${yEnd}`);
+                    path.setAttribute("stroke-opacity", opacidade.toFixed(3));
+                }
+
+                requestAnimationFrame(animar);
+            }
+
+            requestAnimationFrame(animar);
+        })();
+
+        let arrastando = false;
+        let tempoAtualSeg = 0;
+        let duracaoAtualSeg = 0;
+        let temMusicaAtual = false;
+        let proporcaoAzulAtual = 0;
+        let cacheBib = '';
+        let cacheFila = '';
+        let cacheHist = '';
+
+        const SVG_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 4.8v14.4c0 1.2 1.3 1.9 2.3 1.3l11.2-7.2c.9-.6.9-2 0-2.6L8.8 3.5c-1-.6-2.3.1-2.3 1.3z"/></svg>';
+        const SVG_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.2" height="16" rx="2"/><rect x="13.8" y="4" width="4.2" height="16" rx="2"/></svg>';
+
+        function atualizarPreenchimentoBarra(valor, maximo) {
+            const barraAzul = document.getElementById('barra-progresso-azul');
+            proporcaoAzulAtual = maximo > 0 ? Math.max(0, Math.min(1, valor / maximo)) : 0;
+            barraAzul.style.width = `${proporcaoAzulAtual * 100}%`;
+        }
+
+        function ativarBrilhoBarra(ativo) {
+            const barraAzul = document.getElementById('barra-progresso-azul');
+            const barraInput = document.getElementById('barra-tempo');
+            if (ativo) {
+                barraAzul.classList.add('brilho-ativo');
+                barraInput.classList.add('brilho-ativo');
+            } else {
+                barraAzul.classList.remove('brilho-ativo');
+                barraInput.classList.remove('brilho-ativo');
+            }
+        }
+
+        function formatarTempo(seg) {
+            const m = Math.floor(seg / 60).toString().padStart(2, '0');
+            const s = Math.floor(seg % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function aoMoverMouseBarra(event) {
+            const barra = document.getElementById('barra-tempo');
+            const tooltip = document.getElementById('tooltip-tempo');
+            const rect = barra.getBoundingClientRect();
+            const proporcaoCursor = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+
+            const margemBolinha = 8 / Math.max(1, rect.width);
+            const sobreParteAzul = duracaoAtualSeg > 0 && (proporcaoCursor <= proporcaoAzulAtual + margemBolinha);
+            ativarBrilhoBarra(arrastando || sobreParteAzul);
+
+            if (duracaoAtualSeg <= 0) return;
+            const segAlvo = Math.round(proporcaoCursor * duracaoAtualSeg);
+            tooltip.innerText = formatarTempo(segAlvo);
+            tooltip.style.left = `${proporcaoCursor * 100}%`;
+            tooltip.style.display = 'block';
+        }
+
+        function aoSairMouseBarra() {
+            document.getElementById('tooltip-tempo').style.display = 'none';
+            if (!arrastando) {
+                ativarBrilhoBarra(false);
+            }
+        }
+
+        async function acao(url) {
+            const res = await fetch(url, { method: 'POST' });
+            const dados = await res.json();
+            atualizarTela(dados);
+        }
+
+        function pularTempo(segundos) {
+            arrastando = false;
+            const segClamped = Math.max(0, Math.floor(segundos));
+            const min = Math.floor(segClamped / 60);
+            const seg = segClamped % 60;
+            acao(`/api/tempo/${min}/${seg}`);
+        }
+
+        // Avançar 15s: se faltar <= 15s para o fim da música, avança para a próxima da fila
+        function avancar15Segundos() {
+            if (!temMusicaAtual) return;
+            const novoTempo = tempoAtualSeg + 15;
+            if (duracaoAtualSeg > 0 && novoTempo >= duracaoAtualSeg) {
+                acao('/api/proxima');
+            } else {
+                pularTempo(novoTempo);
+            }
+        }
+
+        // Voltar 15s: se estiver nos primeiros 3s volta para a música anterior;
+        // se estiver entre 4s e 15s volta para o início (00:00); acima de 15s recua 15s
+        function voltar15Segundos() {
+            if (!temMusicaAtual) return;
+            if (tempoAtualSeg <= 3) {
+                acao('/api/voltar');
+            } else {
+                const novoTempo = Math.max(0, tempoAtualSeg - 15);
+                pularTempo(novoTempo);
+            }
+        }
+
+        function atualizarTela(estado) {
+            const barra = document.getElementById('barra-tempo');
+            const btnPause = document.getElementById('btn-pause');
+
+            if (estado.tem_atual && estado.atual) {
+                temMusicaAtual = true;
+                tempoAtualSeg = estado.seg_atual;
+                duracaoAtualSeg = estado.seg_total;
+                document.getElementById('titulo-atual').innerText = estado.atual.titulo;
+                document.getElementById('artista-atual').innerText = estado.atual.artista;
+                document.getElementById('tempo-atual').innerText = formatarTempo(estado.seg_atual);
+                document.getElementById('tempo-total').innerText = formatarTempo(estado.seg_total);
+                barra.max = estado.seg_total;
+                if (!arrastando) {
+                    barra.value = estado.seg_atual;
+                    atualizarPreenchimentoBarra(estado.seg_atual, estado.seg_total);
+                }
+
+                if (estado.pausado) {
+                    btnPause.innerHTML = SVG_PLAY;
+                    btnPause.setAttribute('data-tooltip', 'Play');
+                } else {
+                    btnPause.innerHTML = SVG_PAUSE;
+                    btnPause.setAttribute('data-tooltip', 'Pausar');
+                }
+            } else {
+                temMusicaAtual = false;
+                tempoAtualSeg = 0;
+                duracaoAtualSeg = 0;
+                document.getElementById('titulo-atual').innerText = 'Nenhuma música em reprodução';
+                document.getElementById('artista-atual').innerText = 'Selecione uma faixa na Biblioteca ou clique em Formar playlist';
+                document.getElementById('tempo-atual').innerText = '00:00';
+                document.getElementById('tempo-total').innerText = '00:00';
+                if (!arrastando) {
+                    barra.value = 0;
+                    atualizarPreenchimentoBarra(0, 100);
+                }
+                btnPause.innerHTML = SVG_PLAY;
+                btnPause.setAttribute('data-tooltip', 'Play');
+            }
+
+            const btnLoop = document.getElementById('btn-loop');
+            btnLoop.className = estado.repetir ? 'icone-btn ativo' : 'icone-btn';
+
+            const novoBib = JSON.stringify(estado.biblioteca);
+            if (novoBib !== cacheBib) {
+                cacheBib = novoBib;
+                document.getElementById('lista-biblioteca').innerHTML = estado.biblioteca.map(m => `
+                    <div class="item">
+                        <div><strong>${m.titulo}</strong><small>${m.artista}</small></div>
+                        <button class="btn-fila" onclick="acao('/api/adicionar/${m.id}')">+ Fila</button>
+                    </div>
+                `).join('');
+            }
+
+            const novoFila = JSON.stringify(estado.fila);
+            if (novoFila !== cacheFila) {
+                cacheFila = novoFila;
+                document.getElementById('lista-fila').innerHTML = estado.fila.length
+                    ? estado.fila.map((m, idx) => `<div class="item"><div><strong>${idx + 1}. ${m.titulo}</strong><small>${m.artista}</small></div></div>`).join('')
+                    : '<div class="vazio">Fila vazia</div>';
+            }
+
+            const novoHist = JSON.stringify(estado.historico);
+            if (novoHist !== cacheHist) {
+                cacheHist = novoHist;
+                document.getElementById('lista-historico').innerHTML = estado.historico.length
+                    ? estado.historico.map(m => `<div class="item"><div><strong>${m.titulo}</strong><small>${m.artista}</small></div></div>`).join('')
+                    : '<div class="vazio">Histórico vazio</div>';
+            }
+        }
+
+        setInterval(async () => {
+            const res = await fetch('/api/estado');
+            const dados = await res.json();
+            atualizarTela(dados);
+        }, 1000);
+
+        fetch('/api/estado').then(r => r.json()).then(atualizarTela);
+    </script>
+</body>
+</html>

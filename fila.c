@@ -48,6 +48,27 @@ int enfileirar(Fila *f, Musica m) {
 }
 
 /**
+ * Insere uma música diretamente no início da fila (prioridade ao voltar histórico).
+ */
+int enfileirar_inicio(Fila *f, Musica m) {
+    if (f == NULL) return 0;
+
+    NoFila *novo = (NoFila*) malloc(sizeof(NoFila));
+    if (novo == NULL) return 0;
+
+    novo->dados = m;
+    novo->proximo = f->inicio;
+    f->inicio = novo;
+
+    if (f->fim == NULL) {
+        f->fim = novo;
+    }
+
+    f->tamanho++;
+    return 1;
+}
+
+/**
  * Remove a música do início da fila e copia seus dados para 'saida' (Dequeue).
  * Retorna 1 em caso de sucesso, 0 se a fila estiver vazia.
  */

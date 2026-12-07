@@ -18,9 +18,9 @@ typedef struct {
 // Protótipos das funções essenciais
 Pilha* criar_pilha();
 int pilha_vazia(Pilha *p);
-int empilhar(Pilha *p, Musica m);           // push: adiciona no topo do histórico
-int desempilhar(Pilha *p, Musica *saida);   // pop: remove do topo para voltar música
-int consultar_topo(Pilha *p, Musica *saida); // top: espia a última música tocada
+int empilhar(Pilha *p, Musica m);          
+int desempilhar(Pilha *p, Musica *saida);   
+int consultar_topo(Pilha *p, Musica *saida); 
 void exibir_pilha(Pilha *p);
 void liberar_pilha(Pilha *p);
 
