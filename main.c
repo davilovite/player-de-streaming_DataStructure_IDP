@@ -35,7 +35,7 @@ void carregar_biblioteca_padrao(Lista *bib) {
 
 void exibir_painel_completo(Musica *atual, int tem_musica_atual, int pausado, int repetir, Fila *fila, Pilha *historico) {
     printf("\n============================================================\n");
-    printf("                    PLAYER DE STREAMING                     \n");
+    printf("                          LOVITFY                          \n");
     printf("============================================================\n");
 
     if (tem_musica_atual) {
